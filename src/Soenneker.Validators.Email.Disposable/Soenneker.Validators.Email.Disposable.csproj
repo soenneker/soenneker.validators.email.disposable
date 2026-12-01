@@ -44,7 +44,7 @@
     </ItemGroup>
 
     <ItemGroup>
-        <PackageReference Include="Soenneker.Data.Email.Disposables" Version="11.0.1152" PrivateAssets="analyzers;build">
+        <PackageReference Include="Soenneker.Data.Email.Disposables" Version="11.0.1153" PrivateAssets="analyzers;build">
         </PackageReference>
         <PackageReference Include="Soenneker.Utils.String" Version="11.0.3342" />
         <PackageReference Include="Soenneker.Validators.Validator" Version="11.0.757" />
