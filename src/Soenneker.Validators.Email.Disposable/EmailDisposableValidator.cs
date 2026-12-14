@@ -27,7 +27,8 @@ public sealed class EmailDisposableValidator : Validator.Validator, IEmailDispos
         _resourcesPathUtil = resourcesPathUtil;
         _stringUtil = stringUtil;
 
-        _emailDomainsSet = new AsyncSingleton<HashSet<string>>(CreateEmailDomainsSet);
+        _emailDomainsSet = new AsyncSingleton<HashSet<string>>(this,
+            static (state, token) => ((EmailDisposableValidator)state).CreateEmailDomainsSet(token));
     }
 
     private async ValueTask<HashSet<string>> CreateEmailDomainsSet(CancellationToken token)
