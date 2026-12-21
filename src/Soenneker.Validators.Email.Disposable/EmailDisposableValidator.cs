@@ -16,6 +16,12 @@ namespace Soenneker.Validators.Email.Disposable;
 /// <inheritdoc cref="IEmailDisposableValidator" />
 public sealed class EmailDisposableValidator : Validator.Validator, IEmailDisposableValidator
 {
+    private static readonly Action<ILogger, string, Exception?> _logDomain =
+        LoggerMessage.Define<string>(LogLevel.Warning, default, "Domain ({domain}) detected as disposable", new LogDefineOptions { SkipEnabledCheck = true });
+
+    private static readonly Action<ILogger, string, Exception?> _logEmail =
+        LoggerMessage.Define<string>(LogLevel.Warning, default, "Email ({email}) detected as disposable", new LogDefineOptions { SkipEnabledCheck = true });
+
     private readonly IStringUtil _stringUtil;
     private readonly AsyncSingleton<HashSet<string>> _emailDomainsSet;
     private readonly IFileUtil _fileUtil;
@@ -72,7 +78,7 @@ public sealed class EmailDisposableValidator : Validator.Validator, IEmailDispos
         if (disposable)
         {
             if (log && Logger.IsEnabled(LogLevel.Warning))
-                Logger.LogWarning("Email ({email}) detected as disposable", email);
+                _logEmail(Logger, email, null);
 
             return false;
         }
@@ -92,7 +98,7 @@ public sealed class EmailDisposableValidator : Validator.Validator, IEmailDispos
                 .NoSync()).Contains(domain))
         {
             if (log && Logger.IsEnabled(LogLevel.Warning))
-                Logger.LogWarning("Domain ({domain}) detected as disposable", domain);
+                _logDomain(Logger, domain, null);
 
             return false;
         }
