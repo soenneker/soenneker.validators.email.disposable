@@ -36,4 +36,13 @@ public class EmailDisposableValidatorTests : HostedUnitTest
 
         result.Should().BeFalse();
     }
+
+    [Test]
+    public async ValueTask Domain_lookup_uses_last_separator_and_rejects_missing_parts(CancellationToken cancellationToken)
+    {
+        foreach (string email in new[] {"@gmail.com", "name@", "name@  ", "missing", "a@b@MAILINATOR.COM"})
+            (await _validator.Validate(email, cancellationToken: cancellationToken)).Should().BeFalse();
+
+        (await _validator.Validate("a@b@GMAIL.COM", cancellationToken: cancellationToken)).Should().BeTrue();
+    }
 }

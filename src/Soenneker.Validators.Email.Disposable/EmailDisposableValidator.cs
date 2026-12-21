@@ -47,19 +47,31 @@ public sealed class EmailDisposableValidator : Validator.Validator, IEmailDispos
             return false;
         }
 
-        string? domain = _stringUtil.GetDomainFromEmail(email);
+        ReadOnlyMemory<char> domain;
+        if (_stringUtil is Soenneker.Utils.String.StringUtil)
+        {
+            int at = email.LastIndexOf('@');
+            domain = at > 0 ? email.AsMemory(at + 1) : default;
+        }
+        else
+        {
+            domain = _stringUtil.GetDomainFromEmail(email).AsMemory();
+        }
 
-        if (domain.IsNullOrWhiteSpace())
+        if (domain.Span.IsWhiteSpace())
         {
             Logger.LogWarning("Domain is null or whitespace, failing");
             return false;
         }
 
-        // The reason for not calling ValidateDomain() here is so we can full the full email
-        if ((await _emailDomainsSet.Get(cancellationToken)
-                .NoSync()).Contains(domain))
+        HashSet<string> domains = await _emailDomainsSet.Get(cancellationToken).NoSync();
+        bool disposable = domains.TryGetAlternateLookup<ReadOnlySpan<char>>(out var lookup)
+            ? lookup.Contains(domain.Span)
+            : domains.Contains(domain.ToString());
+
+        if (disposable)
         {
-            if (log)
+            if (log && Logger.IsEnabled(LogLevel.Warning))
                 Logger.LogWarning("Email ({email}) detected as disposable", email);
 
             return false;
@@ -79,7 +91,7 @@ public sealed class EmailDisposableValidator : Validator.Validator, IEmailDispos
         if ((await _emailDomainsSet.Get(cancellationToken)
                 .NoSync()).Contains(domain))
         {
-            if (log)
+            if (log && Logger.IsEnabled(LogLevel.Warning))
                 Logger.LogWarning("Domain ({domain}) detected as disposable", domain);
 
             return false;
