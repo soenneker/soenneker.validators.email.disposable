@@ -14,10 +14,10 @@ namespace Soenneker.Validators.Email.Disposable;
 internal sealed class DisposableDomainIndex
 {
     private readonly byte[]? _data;
-    private readonly ulong[]? _slots;
+    private readonly uint[]? _slots;
     private readonly HashSet<string>? _fallback;
 
-    private DisposableDomainIndex(byte[] data, ulong[] slots)
+    private DisposableDomainIndex(byte[] data, uint[] slots)
     {
         _data = data;
         _slots = slots;
@@ -40,8 +40,8 @@ internal sealed class DisposableDomainIndex
 
     private static DisposableDomainIndex? TryBuild(byte[] data, CancellationToken token)
     {
-        // Each slot stores a 32-bit culture-aware hash, a 24-bit byte offset and an 8-bit length.
-        // Zero length is reserved for empty slots.
+        // Store the high hash byte and a one-based 24-bit offset. Zero denotes an empty slot.
+        // A fingerprint match always requires comparing the original domain.
         ReadOnlySpan<byte> text = data;
         if (text.Length >= 1 << 24 || !Ascii.IsValid(text))
             return null;
@@ -50,7 +50,7 @@ internal sealed class DisposableDomainIndex
         if (lines > 1 << 20)
             return null;
 
-        var slots = new ulong[BitOperations.RoundUpToPowerOf2((uint)lines * 2)];
+        var slots = new uint[BitOperations.RoundUpToPowerOf2((uint)lines * 2)];
         int mask = slots.Length - 1;
         int start = 0;
         Span<char> buffer = stackalloc char[byte.MaxValue];
@@ -81,7 +81,7 @@ internal sealed class DisposableDomainIndex
                     slot = (slot + 1) & mask;
                 }
 
-                slots[slot] = ((ulong)hash << 32) | ((uint)start << 8) | (byte)line.Length;
+                slots[slot] = (hash & 0xFF000000u) | (uint)(start + 1);
             }
 
             start = end + 1;
@@ -102,10 +102,10 @@ internal sealed class DisposableDomainIndex
         uint hash = (uint)string.GetHashCode(domain, StringComparison.InvariantCultureIgnoreCase);
         int mask = _slots.Length - 1;
         int slot = (int)hash & mask;
-        ulong entry;
+        uint entry;
         while ((entry = _slots[slot]) != 0)
         {
-            if ((uint)(entry >> 32) == hash && Matches(entry, domain))
+            if ((entry >> 24) == (hash >> 24) && Matches(entry, domain))
                 return true;
 
             slot = (slot + 1) & mask;
@@ -114,9 +114,11 @@ internal sealed class DisposableDomainIndex
         return false;
     }
 
-    private bool Matches(ulong entry, ReadOnlySpan<char> domain)
+    private bool Matches(uint entry, ReadOnlySpan<char> domain)
     {
-        ReadOnlySpan<byte> key = _data.AsSpan((int)((uint)entry >> 8), (byte)entry);
+        ReadOnlySpan<byte> tail = _data.AsSpan((int)(entry & 0xFFFFFF) - 1);
+        int end = tail.IndexOfAny((byte)'\r', (byte)'\n');
+        ReadOnlySpan<byte> key = end < 0 ? tail : tail[..end];
         if (Ascii.EqualsIgnoreCase(key, domain))
             return true;
 

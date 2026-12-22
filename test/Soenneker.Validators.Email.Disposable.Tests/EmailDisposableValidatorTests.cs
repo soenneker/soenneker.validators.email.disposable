@@ -18,6 +18,13 @@ public class EmailDisposableValidatorTests : HostedUnitTest
     }
 
     [Test]
+    public async ValueTask Domain_lookup_requires_a_complete_line(CancellationToken cancellationToken)
+    {
+        (await _validator.ValidateDomain("mailinator.com.extra", cancellationToken: cancellationToken)).Should().BeTrue();
+        (await _validator.ValidateDomain("mailinator.com", cancellationToken: cancellationToken)).Should().BeFalse();
+    }
+
+    [Test]
     [Arguments("MAILINATOR.COM")]
     [Arguments("mailina\u00adtor.com")]
     [Arguments("mai\0linator.com")]
