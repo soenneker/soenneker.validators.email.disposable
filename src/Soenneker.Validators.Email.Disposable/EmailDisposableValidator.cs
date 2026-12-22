@@ -1,6 +1,5 @@
 using Microsoft.Extensions.Logging;
 using Soenneker.Validators.Email.Disposable.Abstract;
-using System.Collections.Generic;
 using System.Threading.Tasks;
 using Soenneker.Utils.AsyncSingleton;
 using Soenneker.Utils.File.Abstract;
@@ -13,7 +12,6 @@ using Soenneker.Extensions.String;
 
 namespace Soenneker.Validators.Email.Disposable;
 
-/// <inheritdoc cref="IEmailDisposableValidator" />
 public sealed class EmailDisposableValidator : Validator.Validator, IEmailDisposableValidator
 {
     private static readonly Action<ILogger, string, Exception?> _logDomain =
@@ -23,7 +21,7 @@ public sealed class EmailDisposableValidator : Validator.Validator, IEmailDispos
         LoggerMessage.Define<string>(LogLevel.Warning, default, "Email ({email}) detected as disposable", new LogDefineOptions { SkipEnabledCheck = true });
 
     private readonly IStringUtil _stringUtil;
-    private readonly AsyncSingleton<HashSet<string>> _emailDomainsSet;
+    private readonly AsyncSingleton<DisposableDomainIndex> _domains;
     private readonly IFileUtil _fileUtil;
     private readonly IResourcesPathUtil _resourcesPathUtil;
 
@@ -33,16 +31,15 @@ public sealed class EmailDisposableValidator : Validator.Validator, IEmailDispos
         _resourcesPathUtil = resourcesPathUtil;
         _stringUtil = stringUtil;
 
-        _emailDomainsSet = new AsyncSingleton<HashSet<string>>(this,
-            static (state, token) => ((EmailDisposableValidator)state).CreateEmailDomainsSet(token));
+        _domains = new AsyncSingleton<DisposableDomainIndex>(this,
+            static (state, token) => ((EmailDisposableValidator)state).CreateIndex(token));
     }
 
-    private async ValueTask<HashSet<string>> CreateEmailDomainsSet(CancellationToken token)
+    private async ValueTask<DisposableDomainIndex> CreateIndex(CancellationToken token)
     {
         string path = await _resourcesPathUtil.GetResourceFilePath("data-email-disposables.txt", token).NoSync();
 
-        return await _fileUtil.ReadToHashSet(path, StringComparer.InvariantCultureIgnoreCase, cancellationToken: token)
-            .NoSync();
+        return await DisposableDomainIndex.Load(_fileUtil, path, token).NoSync();
     }
 
     public async ValueTask<bool> Validate(string? email, bool log = false, CancellationToken cancellationToken = default)
@@ -70,12 +67,8 @@ public sealed class EmailDisposableValidator : Validator.Validator, IEmailDispos
             return false;
         }
 
-        HashSet<string> domains = await _emailDomainsSet.Get(cancellationToken).NoSync();
-        bool disposable = domains.TryGetAlternateLookup<ReadOnlySpan<char>>(out var lookup)
-            ? lookup.Contains(domain.Span)
-            : domains.Contains(domain.ToString());
-
-        if (disposable)
+        DisposableDomainIndex domains = await _domains.Get(cancellationToken).NoSync();
+        if (domains.Contains(domain.Span))
         {
             if (log && Logger.IsEnabled(LogLevel.Warning))
                 _logEmail(Logger, email, null);
@@ -94,7 +87,7 @@ public sealed class EmailDisposableValidator : Validator.Validator, IEmailDispos
             return false;
         }
 
-        if ((await _emailDomainsSet.Get(cancellationToken)
+        if ((await _domains.Get(cancellationToken)
                 .NoSync()).Contains(domain))
         {
             if (log && Logger.IsEnabled(LogLevel.Warning))
@@ -112,7 +105,7 @@ public sealed class EmailDisposableValidator : Validator.Validator, IEmailDispos
     /// <returns>A task that represents the asynchronous operation.</returns>
     public ValueTask DisposeAsync()
     {
-        return _emailDomainsSet.DisposeAsync();
+        return _domains.DisposeAsync();
     }
 
     /// <summary>
@@ -120,6 +113,6 @@ public sealed class EmailDisposableValidator : Validator.Validator, IEmailDispos
     /// </summary>
     public void Dispose()
     {
-        _emailDomainsSet.Dispose();
+        _domains.Dispose();
     }
 }
