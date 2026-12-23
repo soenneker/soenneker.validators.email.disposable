@@ -48,7 +48,7 @@
         </PackageReference>
         <PackageReference Include="Soenneker.Utils.String" Version="11.0.3418" />
         <PackageReference Include="Soenneker.Validators.Validator" Version="11.0.761" />
-        <PackageReference Include="Soenneker.Utils.Paths.Resources" Version="11.0.382" />
+        <PackageReference Include="Soenneker.Utils.Paths.Resources" Version="11.0.383" />
     </ItemGroup>
     <ItemGroup>
     </ItemGroup>
